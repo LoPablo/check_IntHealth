@@ -14,23 +14,24 @@ from ezsnmp import Session
 __author__ = 'Gymnasium Stift Keppel'
 __version__ = '2025-07-16'
 
+
 def parse_args():
     parser = argparse.ArgumentParser()
 
     parser.add_argument('-V', '--version',
-        action='version',
-        version='%(prog)s: v{} by {}'.format(__version__, __author__)
-    )
+                        action='version',
+                        version='%(prog)s: v{} by {}'.format(__version__, __author__)
+                        )
 
     parser.add_argument(
-        '-m','--mode',
+        '-m', '--mode',
         help='Monitoring Mode',
         dest='MODE',
         required=True
     )
 
     parser.add_argument(
-        '-t','--type',
+        '-t', '--type',
         help='Device Type',
         dest='TYPE',
         required=True
@@ -45,7 +46,7 @@ def parse_args():
     )
 
     parser.add_argument(
-        '-H','--host',
+        '-H', '--host',
         help='Device address.',
         dest='HOSTNAME',
         required=True,
@@ -113,6 +114,7 @@ def parse_args():
 
     return parser.parse_args()
 
+
 def main():
     """The main function. Hier spielt die Musik.
     """
@@ -129,20 +131,20 @@ def main():
         lib.exit_unknown('Unkown Device TYPE. Possible values are: [' + ",".join(config.keys()) + ']')
 
     if not args.MODE in config[args.TYPE]:
-        lib.exit_unknown('Unkown MODE for TYPE '+ args.TYPE +'. Possible values are: [' + ",".join(config[args.TYPE].keys()) + ']')
+        lib.exit_unknown(
+            'Unkown MODE for TYPE ' + args.TYPE + '. Possible values are: [' + ",".join(config[args.TYPE].keys()) + ']')
 
     match args.MODE:
         case 'upDown':
-            if not lib.all_keys_in_config(config,args, ['adminStatusOID', 'operStatusOID','ifNameOID', 'ifAliasOID']):
-                 lib.exit_unknown('Missint keys in device, mode config')
+            if not lib.all_keys_in_config(config, args, ['adminStatusOID', 'operStatusOID', 'ifNameOID', 'ifAliasOID']):
+                lib.exit_unknown('Missint keys in device, mode config')
 
-            adminStatusOID =  config[args.TYPE][args.MODE]['adminStatusOID']
+            adminStatusOID = config[args.TYPE][args.MODE]['adminStatusOID']
             operStatusOID = config[args.TYPE][args.MODE]['operStatusOID']
             ifNameOID = config[args.TYPE][args.MODE]['ifNameOID']
             ifAliasOID = config[args.TYPE][args.MODE]['ifAliasOID']
 
             session = lib.create_snmp_session(args)
-
 
             adminStatus = session.bulk_walk(adminStatusOID)
             adminStatus = {item.index: item.value for item in adminStatus}
@@ -156,7 +158,6 @@ def main():
             foundAdminDown = 0
             foundDown = 0
             ifCount = 0
-
 
             for index, interface in ifName.items():
                 perfData[f'{interface}_operStatus'] = operStatus[index]
@@ -178,13 +179,13 @@ def main():
                 if foundAdminDown > 0:
                     ins = ''
                     if foundAdminDown > 1:
-                        ins='are'
+                        ins = 'are'
                     else:
-                        ins='is'
+                        ins = 'is'
                     message += f' {foundAdminDown} {ins} administratively down.'
                     if not len(addMessage) == 0:
                         message += '\n\n' + addMessage
-                    lib.exit_warning(message,perfData)
+                    lib.exit_warning(message, perfData)
                 else:
                     message += ' All are up.'
                     if not len(addMessage) == 0:
@@ -193,19 +194,19 @@ def main():
             else:
                 ins = ''
                 if foundDown > 1:
-                    ins='are'
+                    ins = 'are'
                 else:
-                    ins='is'
+                    ins = 'is'
                 message += f'{foundDown} {ins} down.'
                 if not len(addMessage) == 0:
-                        message += '\n\n' + addMessage
+                    message += '\n\n' + addMessage
                 lib.exit_critical(message, perfData)
 
         case 'sys':
             foundWarningValue = False
             foundCriticalValue = False
 
-            if lib.all_keys_in_config(config,args, ['cpuUsageOID']):
+            if lib.all_keys_in_config(config, args, ['cpuUsageOID']):
                 cpuUsageOID = config[args.TYPE][args.MODE]['cpuUsageOID']
                 session = lib.create_snmp_session(args)
                 cpuUsage = session.get(cpuUsageOID)
@@ -223,8 +224,7 @@ def main():
                         foundCriticalValue |= True
                     addMessage += f" CPU Usage is at {intValue}% \n"
 
-
-            if lib.all_keys_in_config(config,args, ['memoryUsageOID']):
+            if lib.all_keys_in_config(config, args, ['memoryUsageOID']):
                 memoryUsageOID = config[args.TYPE][args.MODE]['memoryUsageOID']
                 session = lib.create_snmp_session(args)
                 memoryUsage = session.get(memoryUsageOID)
@@ -242,7 +242,7 @@ def main():
                         foundCriticalValue |= True
                     addMessage += f" Memory Usage is at {intValue}% \n"
 
-            if lib.all_keys_in_config(config,args, ['temperatureCelsiusOID']):
+            if lib.all_keys_in_config(config, args, ['temperatureCelsiusOID']):
                 temperatureCelsiusOID = config[args.TYPE][args.MODE]['temperatureCelsiusOID']
                 session = lib.create_snmp_session(args)
                 temperatureCelsius = session.get(temperatureCelsiusOID)
@@ -252,7 +252,6 @@ def main():
                     perfData[f'temperatureCelsius'] = intValue
                     addMessage += "[OK]"
                     addMessage += f" temperature is at {intValue}°C\n"
-
 
             if foundCriticalValue:
                 message += f"System is critcally not ok."
@@ -272,10 +271,4 @@ def main():
             lib.exit_unknown('How did we get here?')
 
 
-
 main()
-
-
-
-
-
