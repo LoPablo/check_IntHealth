@@ -301,7 +301,6 @@ def main():
             for index, interface in ifName.items():
                 if index in ifPOEStatus.keys():
                     perfData[f'{interface}_POEStatus'] = ifPOEStatus[index]
-                    print(f'{interface}_POEStatus is {ifPOEStatus[index]}')
                     if ifPOEStatus[index] == '3':
                         ifCountDelivering = ifCountDelivering + 1
                     if "_P1_" in ifAlias[index]:
