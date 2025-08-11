@@ -205,10 +205,10 @@ def main():
         case 'sys':
             foundWarningValue = False
             foundCriticalValue = False
+            session = lib.create_snmp_session(args)
 
             if lib.all_keys_in_config(config, args, ['cpuUsageOID']):
                 cpuUsageOID = config[args.TYPE][args.MODE]['cpuUsageOID']
-                session = lib.create_snmp_session(args)
                 cpuUsage = session.get(cpuUsageOID)
 
                 for item in cpuUsage:
@@ -226,7 +226,6 @@ def main():
 
             if lib.all_keys_in_config(config, args, ['memoryUsageOID']):
                 memoryUsageOID = config[args.TYPE][args.MODE]['memoryUsageOID']
-                session = lib.create_snmp_session(args)
                 memoryUsage = session.get(memoryUsageOID)
 
                 for item in memoryUsage:
@@ -244,7 +243,6 @@ def main():
 
             if lib.all_keys_in_config(config, args, ['temperatureCelsiusOID']):
                 temperatureCelsiusOID = config[args.TYPE][args.MODE]['temperatureCelsiusOID']
-                session = lib.create_snmp_session(args)
                 temperatureCelsius = session.get(temperatureCelsiusOID)
 
                 for item in temperatureCelsius:
@@ -267,6 +265,103 @@ def main():
             if not len(addMessage) == 0:
                 message += '\n\n' + addMessage
             lib.exit_ok(message, perfData)
+
+        case 'poe':
+            if not lib.all_keys_in_config(config, args, ['nominalPowerOID', 'measuredPowerOID', 'ifPOEStatusOID', 'ifNameOID', 'ifAliasOID']):
+                lib.exit_unknown('Missint keys in device, mode config')
+
+            session = lib.create_snmp_session(args)
+
+            nominalPower = session.get(config[args.TYPE][args.MODE]['nominalPowerOID'])
+            measuredPower = session.get(config[args.TYPE][args.MODE]['measuredPowerOID'])
+
+            for item in nominalPower:
+                perfData[f'nominalPower'] = item.value
+                nominalPower = int(item.value)
+
+            for item in measuredPower:
+                perfData[f'measuredPower'] = item.value
+                measuredPower = int(item.value)
+
+            percentage = round((measuredPower/nominalPower)*100, 2)
+
+            ifPOEStatusOID = config[args.TYPE][args.MODE]['ifPOEStatusOID']
+            ifNameOID = config[args.TYPE][args.MODE]['ifNameOID']
+            ifAliasOID = config[args.TYPE][args.MODE]['ifAliasOID']               
+
+            ifPOEStatus = {item.index: item.value for item in session.bulk_walk(ifPOEStatusOID)}
+            ifName = {item.index: item.value.strip('"') for item in session.bulk_walk(ifNameOID)}
+            ifAlias = {item.index: item.value.strip('"') for item in session.bulk_walk(ifAliasOID)}
+
+            ifCountMonitored = 0
+            ifCountDelivering = 0
+            ifCountFault = 0
+            ifCountWarning = 0
+
+            for index, interface in ifName.items():
+                if index in ifPOEStatus.keys():
+                    perfData[f'{interface}_POEStatus'] = ifPOEStatus[index]
+                    print(f'{interface}_POEStatus is {ifPOEStatus[index]}')
+                    if ifPOEStatus[index] == '3':
+                        ifCountDelivering = ifCountDelivering + 1
+                    if "_P1_" in ifAlias[index]:
+                        ifCountMonitored = ifCountMonitored + 1
+                        if ifPOEStatus[index] == '3':
+                            addMessage += f'[OK] {interface} ({ifAlias[index].removesuffix(' _P1_')}) is delivering power.\n'
+                        elif ifPOEStatus[index] == '5' or ifPOEStatus[index] == '6':
+                                addMessage += f'[CRITICAL] {interface} ({ifAlias[index].removesuffix(' _P1_')}) detected poe fault.\n'
+                                ifCountFault = ifCountFault + 1
+                        elif ifPOEStatus[index] == '1':
+                                addMessage += f'[WARNING] {interface} ({ifAlias[index].removesuffix(' _P1_')}) poe is disabled.\n'
+                                ifCountWarning = ifCountWarning + 1
+                        elif ifPOEStatus[index] == '2':
+                                addMessage += f'[WARNING] {interface} ({ifAlias[index].removesuffix(' _P1_')}) poe is searching.\n'
+                                ifCountWarning = ifCountWarning + 1
+
+            message += f' POE is using {measuredPower} W of {nominalPower} W ({percentage}%).'
+
+            if ifCountMonitored > 0:
+                message += f' {ifCountMonitored} important interfaces found.'
+
+            if ifCountFault == 0:
+                if ifCountWarning > 0:
+                    ins = ''
+                    if ifCountWarning > 1:
+                        ins = 'are'
+                    else:
+                        ins = 'is'
+                    message += f' {ifCountWarning} {ins} are disabled or searching'
+                    if not len(addMessage) == 0:
+                        message += '\n\n' + addMessage
+
+                    if percentage < 90:
+                        lib.exit_warning(message, perfData)
+                    else:
+                        lib.exit_critical(message, perfData)
+                else:
+                    if ifCountMonitored > 0:
+                        message += ' All delivering power.'
+                    if not len(addMessage) == 0:
+                        message += '\n\n' + addMessage
+                    
+                    if percentage < 70:
+                        lib.exit_ok(message, perfData)
+                    elif percentage < 90:    
+                        lib.exit_warning(message, perfData)
+                    else:
+                        lib.exit_critical(message, perfData)
+            else:
+                ins = ''
+                if ifCountFault > 1:
+                    ins = 'are'
+                else:
+                    ins = 'is'
+                message += f'{ifCountFault} {ins} are at fault.'
+                if not len(addMessage) == 0:
+                    message += '\n\n' + addMessage
+                lib.exit_critical(message, perfData)
+
+
         case _:
             lib.exit_unknown('How did we get here?')
 
